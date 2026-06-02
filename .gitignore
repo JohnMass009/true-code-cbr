@@ -33,6 +33,9 @@ artifacts/
 *.swp
 *~
 
+# Secrets — only .env.example is committed
+deploy/.env
+
 # macOS
 .DS_Store
 .AppleDouble

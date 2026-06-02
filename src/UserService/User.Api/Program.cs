@@ -1,41 +1,76 @@
-var builder = WebApplication.CreateBuilder(args);
+using Microsoft.OpenApi.Models;
+using Serilog;
+using Serilog.Formatting.Compact;
+using User.Api.Auth;
+using User.Api.Endpoints;
+using User.Api.Middleware;
+using User.Application;
+using User.Infrastructure;
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+namespace User.Api;
 
-var app = builder.Build();
-
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+// Explicit (non top-level) Program so the Smoke test can target
+// WebApplicationFactory<User.Api.Program>.
+public partial class Program
 {
-    app.MapOpenApi();
-}
+    public static void Main(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(args);
 
-app.UseHttpsRedirection();
+        builder.Host.UseSerilog((ctx, _, cfg) => cfg
+            .ReadFrom.Configuration(ctx.Configuration)
+            .Enrich.FromLogContext()
+            .WriteTo.Console(new CompactJsonFormatter()));
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+        builder.Services.AddUserApplication();
+        builder.Services.AddUserInfrastructure(builder.Configuration);
+        builder.Services.AddJwtAuthentication(builder.Configuration);
 
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+        builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 
-app.Run();
+        builder.Services.AddEndpointsApiExplorer();
+        builder.Services.AddSwaggerGen(SwaggerWithBearer);
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+        var app = builder.Build();
+
+        app.UseCorrelationId();
+        app.UseExceptionHandler();
+        app.UseSerilogRequestLogging();
+
+        // Swagger always on: reviewer DX (specs/11). In prod it would be dev-only.
+        app.UseSwagger();
+        app.UseSwaggerUI();
+
+        app.UseAuthentication();
+        app.UseAuthorization();
+
+        app.MapUserEndpoints();
+        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+        app.Run();
+    }
+
+    private static void SwaggerWithBearer(Swashbuckle.AspNetCore.SwaggerGen.SwaggerGenOptions o)
+    {
+        o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+        {
+            Name = "Authorization",
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+        });
+        o.AddSecurityRequirement(new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer",
+                },
+            }] = Array.Empty<string>(),
+        });
+    }
 }

@@ -1,0 +1,98 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "5432:5432"   # exposed for smoke tests / local debugging
+
+  migrator:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        PROJECT: src/Migrator/Migrator.csproj
+        ENTRY_DLL: Migrator.dll
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  userservice:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        PROJECT: src/UserService/User.Api/User.Api.csproj
+        ENTRY_DLL: User.Api.dll
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Jwt__Secret: ${JWT__SECRET}
+      ASPNETCORE_URLS: http://+:8080
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    ports:
+      - "8081:8080"   # direct Swagger: http://localhost:8081/swagger
+
+  financeservice:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        PROJECT: src/FinanceService/Finance.Api/Finance.Api.csproj
+        ENTRY_DLL: Finance.Api.dll
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Jwt__Secret: ${JWT__SECRET}
+      ASPNETCORE_URLS: http://+:8080
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    ports:
+      - "8082:8080"   # direct Swagger: http://localhost:8082/swagger
+
+  currencyfetcher:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        PROJECT: src/CurrencyFetcher/CurrencyFetcher.csproj
+        ENTRY_DLL: CurrencyFetcher.dll
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Fetcher__IntervalSeconds: 21600
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    stop_grace_period: 30s   # default 10s is too short for a long retry cycle
+
+  apigateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        PROJECT: src/ApiGateway/ApiGateway.csproj
+        ENTRY_DLL: ApiGateway.dll
+    environment:
+      Jwt__Secret: ${JWT__SECRET}
+      ASPNETCORE_URLS: http://+:8080
+    depends_on:
+      - userservice
+      - financeservice
+    ports:
+      - "8080:8080"   # main entry point for /api/v1/...
+
+volumes:
+  pgdata:

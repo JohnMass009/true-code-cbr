@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ApiGateway/ApiGateway.csproj" />
+    <Project Path="src/CurrencyFetcher/CurrencyFetcher.csproj" />
+    <Project Path="src/Migrator/Migrator.csproj" />
+  </Folder>
+  <Folder Name="/src/FinanceService/">
+    <Project Path="src/FinanceService/Finance.Api/Finance.Api.csproj" />
+    <Project Path="src/FinanceService/Finance.Application/Finance.Application.csproj" />
+    <Project Path="src/FinanceService/Finance.Domain/Finance.Domain.csproj" />
+    <Project Path="src/FinanceService/Finance.Infrastructure/Finance.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/UserService/">
+    <Project Path="src/UserService/User.Api/User.Api.csproj" />
+    <Project Path="src/UserService/User.Application/User.Application.csproj" />
+    <Project Path="src/UserService/User.Domain/User.Domain.csproj" />
+    <Project Path="src/UserService/User.Infrastructure/User.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Finance.DomainTests/Finance.DomainTests.csproj" />
+    <Project Path="tests/Finance.UnitTests/Finance.UnitTests.csproj" />
+    <Project Path="tests/Smoke/Smoke.csproj" />
+    <Project Path="tests/User.UnitTests/User.UnitTests.csproj" />
+  </Folder>
+</Solution>
